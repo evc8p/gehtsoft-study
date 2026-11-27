@@ -3,6 +3,7 @@ package com.evch.rrm.webserver;
 import com.evch.rrm.customspring.annotation.CustomGetMapping;
 import com.evch.rrm.customspring.annotation.CustomPostMapping;
 import com.evch.rrm.customspring.annotation.CustomRequestMapping;
+import com.evch.rrm.customspring.annotation.StaticRoute;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -15,6 +16,7 @@ import static com.evch.rrm.customspring.contract.ServerResponse.DataType.*;
 
 @CustomRequestMapping()
 public class CustomHtmlController extends CustomController {
+    @StaticRoute
     @CustomGetMapping({"/", "/images"})
     public Response getStartPageOrStatic(Request request) {
         Properties properties = CustomWebServerProperties.get();
@@ -70,7 +72,9 @@ public class CustomHtmlController extends CustomController {
                 {
                     "echoOutput": "Server saw your message: %s"
                 }""";
-        return new Response(JSON, String.format(response,
-                new JSONObject(request.getBody()).get("message")));
+        String message = new JSONObject(request.getBody()).getString("message");
+        JSONObject json = new JSONObject();
+        json.put("echoOutput", "Server saw your message: " + message);
+        return new Response(JSON, json.toString());
     }
 }

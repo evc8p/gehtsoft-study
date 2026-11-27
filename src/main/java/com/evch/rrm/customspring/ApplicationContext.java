@@ -96,7 +96,7 @@ public class ApplicationContext {
         for (int i = 0; i < parameters.length; i++) {
             Parameter parameter = constructor.getParameters()[i];
             Class<?> paramType = parameter.getType();
-            if (paramType.isPrimitive() || paramType == String.class) {
+            if (Helper.isAcceptedType(paramType)) {
                 if (parameter.isAnnotationPresent(CustomValue.class)) {
                     String rawValue = parameter.getAnnotation(CustomValue.class).value();
                     if ((Objects.isNull(rawValue) || rawValue.isEmpty()) && (properties == null || properties.getProperty(clazz.getName() + i) == null)) { // Example: com.evch.rrm.webserver.CustomUserController0 - first parameter in properties
@@ -201,7 +201,7 @@ public class ApplicationContext {
                 }
                 if (field.isAnnotationPresent(CustomValue.class)) {
                     String rawValue = field.getAnnotation(CustomValue.class).value();
-                    if (rawValue.isEmpty() || !(field.getType().isPrimitive() || field.getType() == String.class)) {
+                    if (rawValue.isEmpty() || !(Helper.isAcceptedType(field.getType()))) {
                         throw new IllegalArgumentException("The CustomValue value is missing or is not primitive type or type of String.\nThe field: " + field.getName() + " in the " + bean);
                     } else {
                         field.setAccessible(true);
@@ -232,9 +232,10 @@ public class ApplicationContext {
 
         Pattern parametersPattern = Pattern.compile(regex.toString());
         Type[] parameterTypes = method.getGenericParameterTypes();
+        boolean hasStaticRouteAnnotation = method.isAnnotationPresent(StaticRoute.class);
         Map<String, Map<String, RouteToController>> routesToControllers = routeHandler.getRoutesToControllers();
         RouteToController prev = routesToControllers.computeIfAbsent(httpMethod, r -> new HashMap<>()).
-                put(path, new RouteToController(bean, method, parametersPattern, parameterTypes));
+                put(path, new RouteToController(bean, method, parametersPattern, parameterTypes, hasStaticRouteAnnotation));
         if (prev != null) {
             throw new IllegalStateException("Duplicate route: " + httpMethod + " " + path);
         }
@@ -332,11 +333,7 @@ public class ApplicationContext {
 
             if (parameter.isAnnotationPresent(CustomPathVariable.class)) {
                 if (parameter.getType() instanceof Class<?> t) {
-                    boolean simple = t.isPrimitive()
-                            || t == String.class
-                            || t == Integer.class || t == Long.class || t == Short.class || t == Byte.class
-                            || t == Double.class || t == Float.class || t == Boolean.class;
-                    if (!simple) {
+                    if (!Helper.isAcceptedType(t)) {
                         throw new IllegalArgumentException("A path variable must be of a primitive type (or the type of its wrapper class) or a String: " +
                                 ".\nMethod: " + method.getName() + ").\nParameter: " + parameter.getName());
                     }

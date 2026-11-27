@@ -4,6 +4,7 @@ import com.evch.rrm.CustomExecutorService;
 import com.evch.rrm.customspring.RouteHandler;
 import com.evch.rrm.customspring.annotation.CustomApplication;
 import com.evch.rrm.customspring.annotation.CustomAutowired;
+import com.evch.rrm.customspring.contract.ServerResponse;
 import com.evch.rrm.webserver.util.Repository;
 import lombok.Getter;
 import lombok.Setter;
@@ -97,8 +98,8 @@ public class CustomWebServer {
 
     private boolean handleClient(Socket clientSocket) {
         Request request = parseAndExtractRequest(clientSocket);
-        Response response;
-        if (checkRequest(request) && Objects.nonNull(response = (Response) routeHandler.handleRequest(request)) && Objects.nonNull(response.getDataType())) {
+        ServerResponse response;
+        if (checkRequest(request) && Objects.nonNull(response = routeHandler.handleRequest(request)) && Objects.nonNull(response.getDataType())) {
             switch (response.getDataType()) {
                 case JSON -> sendTextInResponse(ContentTypes.JSON, response.getData(), clientSocket);
                 case FILE -> sendFileInResponse(response.getData(), clientSocket);
@@ -119,7 +120,7 @@ public class CustomWebServer {
         return !(request.getHeaders().containsKey("CONNECTION") && request.getHeaders().get("CONNECTION").contains("CLOSE"));
     }
 
-    // package-private для тестов
+    // package-private for tests
     boolean checkRequest(Request request) {
         if (request == null || !"HTTP/1.1".equals(request.getVersion())) {
             return false;

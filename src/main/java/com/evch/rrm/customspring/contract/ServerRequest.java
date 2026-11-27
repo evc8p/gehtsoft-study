@@ -60,15 +60,15 @@ public class ServerRequest {
 
     @Override
     public String toString() {
-        return "ServerRequest{" +
+        return "ServerRequest\n{" +
                 "method='" + method + '\'' +
-                ", uri='" + uri + '\'' +
-                ", version='" + version + '\'' +
-                ", headers=" + headers +
-                ", body='" + body + '\'' +
-                ", path='" + path + '\'' +
-                ", prefix='" + prefix + '\'' +
-                ", query='" + query + '\'' +
-                '}';
+                ", \nuri='" + uri + '\'' +
+                ", \nversion='" + version + '\'' +
+                ", \nheaders=" + headers +
+                ", \nbody='" + body + '\'' +
+                ", \npath='" + path + '\'' +
+                ", \nprefix='" + prefix + '\'' +
+                ", \nquery='" + query + '\'' +
+                "\n" + '}' + "\n";
     }
 }

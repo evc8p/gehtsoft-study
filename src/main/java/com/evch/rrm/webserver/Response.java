@@ -7,11 +7,6 @@ import lombok.Setter;
 @Getter
 @Setter
 public class Response extends ServerResponse {
-
-    public Response() {
-        super();
-    }
-
     public Response(ServerResponse.DataType dataType, String data) {
         super(dataType, data);
     }
