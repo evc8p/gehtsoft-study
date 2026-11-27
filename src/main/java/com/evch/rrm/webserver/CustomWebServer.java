@@ -29,7 +29,6 @@ public class CustomWebServer {
     private volatile boolean isKeepAlive = true;
     @CustomAutowired
     private RouteHandler routeHandler;
-    private static String userStaticDirResources = "/static";
     private int maxPathLength = 512;
 
     public CustomWebServer(Integer port, Integer threadPoolSize, Boolean useVirtualThreads) {
@@ -40,7 +39,7 @@ public class CustomWebServer {
         this.executor = new CustomExecutorService(threadPoolSize, useVirtualThreads);
 
         Properties properties = CustomWebServerProperties.get();
-        this.maxPathLength = properties.getProperty("max_path_length")!= null ? Integer.parseInt(properties.getProperty("max_path_length")) : this.maxPathLength;
+        this.maxPathLength = properties.getProperty("max_path_length") != null ? Integer.parseInt(properties.getProperty("max_path_length")) : this.maxPathLength;
     }
 
     public void start() throws IOException {
@@ -106,11 +105,14 @@ public class CustomWebServer {
                 case TEXT -> sendTextInResponse(ContentTypes.TEXT, response.getData(), clientSocket);
                 case ERROR -> {
                     switch (response.getData()) {
-                        case "404": send404(clientSocket);
-                        break;
-                        case "405": send405(clientSocket);
-                        break;
-                        case "500": send500(clientSocket);
+                        case "404":
+                            send404(clientSocket);
+                            break;
+                        case "405":
+                            send405(clientSocket);
+                            break;
+                        case "500":
+                            send500(clientSocket);
                     }
                 }
             }

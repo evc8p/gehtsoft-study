@@ -2,8 +2,8 @@ package com.evch.rrm.customspring;
 
 import com.evch.rrm.customspring.annotation.*;
 import com.evch.rrm.customspring.contract.ServerRequest;
+import com.evch.rrm.customspring.model.ReflectiveWebServer;
 import com.evch.rrm.customspring.model.RouteToController;
-import com.evch.rrm.webserver.CustomWebServer;
 
 import java.io.File;
 import java.lang.annotation.Annotation;
@@ -13,21 +13,23 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class ApplicationContext {
+public class ApplicationContext implements WebServer {
+    ReflectiveWebServer server;
     private Map<Class<?>, Object> beans = new HashMap<>();
     RouteHandler routeHandler = new RouteHandler();
     private static final Pattern COMPILED_PATH_PATTERN = Pattern.compile("\\{([^/]*)}");
 
-    public static void main(String[] args) throws Exception {
-        ApplicationContext virtualServerContext = new ApplicationContext();
-        CustomWebServer virtualServer = (CustomWebServer) virtualServerContext.scan("com.evch.rrm.webserver", null, new Object[]{8080, 100, true});
+    public ApplicationContext(String packageName, Properties properties, Object... applicationParameters) throws Exception {
+        this.server = (ReflectiveWebServer) scan(packageName, properties, applicationParameters);
+    }
 
-        ApplicationContext platformServerContext = new ApplicationContext();
-        CustomWebServer platformServer = (CustomWebServer) platformServerContext.scan("com.evch.rrm.webserver", null, new Object[]{8081, 50, true});
+    public static void main(String[] args) throws Exception {
+        ApplicationContext virtualServerContext = new ApplicationContext("com.evch.rrm.webserver", null, new Object[]{8080, 100, true});
+        ApplicationContext platformServerContext = new ApplicationContext("com.evch.rrm.webserver", null, new Object[]{8081, 50, false});
 
         try {
-            virtualServer.start();
-            platformServer.start();
+            virtualServerContext.start();
+            platformServerContext.start();
 
             System.out.println("Servers started:");
             System.out.println("Virtual thread server: http://localhost:8080");
@@ -39,8 +41,8 @@ public class ApplicationContext {
             e.printStackTrace();
         } finally {
             try {
-                virtualServer.stop();
-                platformServer.stop();
+                virtualServerContext.stop();
+                platformServerContext.stop();
             } catch (InterruptedException e) {
                 e.printStackTrace();
             }
@@ -53,6 +55,7 @@ public class ApplicationContext {
     public Object scan(String packageName, Properties properties, Object... applicationParameters) throws Exception {
         List<Class<?>> classes = findClasses(packageName);
         Object applicationBean = null;
+        ReflectiveWebServer server = null;
         int applicationAnnotationCounter = 0;
 
         for (Class<?> clazz : classes) {
@@ -66,11 +69,27 @@ public class ApplicationContext {
                 if (applicationAnnotationCounter > 0) {
                     throw new IllegalArgumentException("Only one class in a package can be annotated with @CustomApplication");
                 }
+
+                boolean isImplementationOfWebServer = WebServer.class.isAssignableFrom(clazz);
+                List<Method> methods = Arrays.stream(clazz.getDeclaredMethods()).toList().stream()
+                        .filter(method -> !method.isSynthetic() && (method.getName().contains("start") || method.getName().contains("stop"))
+                                && method.getParameterCount() == 0 && method.getReturnType() == void.class)
+                        .sorted(Comparator.comparing(Method::getName))
+                        .toList();
+                boolean hasStartAndStopMethods = methods.size() == 2;
+                if (!isImplementationOfWebServer && !hasStartAndStopMethods) {
+                    throw new IllegalArgumentException("A class annotated with CustomApplication must either implement the WebServer interface or have start()" +
+                            " and stop() methods");
+                }
+                Method startMethod = methods.get(0);
+                Method stopMethod = methods.get(1);
+
                 Class<?>[] paramTypes = new Class<?>[applicationParameters.length];
                 for (int i = 0; i < paramTypes.length; i++) {
                     paramTypes[i] = applicationParameters[i].getClass();
                 }
                 applicationBean = clazz.getDeclaredConstructor(paramTypes).newInstance(applicationParameters);
+                server = new ReflectiveWebServer(applicationBean, startMethod, stopMethod);
                 beans.put(clazz, applicationBean);
                 applicationAnnotationCounter++;
                 System.out.println("Main application class created: " + clazz.getSimpleName());
@@ -84,9 +103,9 @@ public class ApplicationContext {
         }
         injectDependenciesToBeans();
         if (Objects.isNull(applicationBean)) {
-            throw new MissingResourceException("There is no class with the CustomApplication annotation", "CustomApplication", "");
+            throw new IllegalArgumentException("There is no class with the CustomApplication annotation");
         }
-        return applicationBean;
+        return server;
     }
 
     private void setBeansThroughConstructors(Class<?> clazz, Properties properties) throws NoSuchMethodException, InvocationTargetException, InstantiationException, IllegalAccessException {
@@ -269,7 +288,7 @@ public class ApplicationContext {
                 Class<?> t = params[i].getType();
                 if (t.isPrimitive()) {
                     result.add(typeRegexps.get(wrappers.get(t)));
-                } else  {
+                } else {
                     result.add(typeRegexps.get(t));
                 }
             }
@@ -343,5 +362,15 @@ public class ApplicationContext {
             }
         }
         return true;
+    }
+
+    @Override
+    public void start() throws Exception {
+        server.start();
+    }
+
+    @Override
+    public void stop() throws Exception {
+        server.stop();
     }
 }
