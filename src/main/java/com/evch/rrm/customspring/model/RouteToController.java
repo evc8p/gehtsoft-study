@@ -5,6 +5,7 @@ import lombok.Data;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
+import java.util.List;
 import java.util.regex.Pattern;
 
 @Data
@@ -12,7 +13,8 @@ import java.util.regex.Pattern;
 public class RouteToController {
     private Object bean;
     private Method method;
-    private Pattern parametersPattern;
+    private Pattern pathParametersPattern;
     private Type[] type;
     private boolean isStaticRoute;
+    private List<AnnotationType> parametersSchema;
 }

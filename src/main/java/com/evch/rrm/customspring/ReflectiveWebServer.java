@@ -1,4 +1,4 @@
-package com.evch.rrm.customspring.model;
+package com.evch.rrm.customspring;
 
 import com.evch.rrm.customspring.annotation.WebServer;
 

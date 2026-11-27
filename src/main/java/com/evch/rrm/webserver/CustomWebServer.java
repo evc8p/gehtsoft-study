@@ -130,6 +130,9 @@ public class CustomWebServer {
         return switch (request.getMethod()) {
             case "GET" -> isValidGet(request);
             case "POST" -> isValidPost(request);
+            case "PATCH" -> isValidPost(request);
+            case "PUT" -> isValidPost(request);
+            case "DELETE" -> isValidPost(request);
             default -> false;
         };
     }
@@ -147,7 +150,7 @@ public class CustomWebServer {
     private Request parseAndExtractRequest(final Socket clientSocket) {
         Request request = new Request();
         try {
-            BufferedReader in = new BufferedReader(new InputStreamReader(clientSocket.getInputStream()));
+            BufferedReader in = new BufferedReader(new InputStreamReader(clientSocket.getInputStream(), StandardCharsets.UTF_8));
 
             //get a request 1st line
             String line = in.readLine();
@@ -172,17 +175,18 @@ public class CustomWebServer {
 
             //get a request body
             if (contentLength > 0) {
-                char[] body = new char[contentLength];
-                int totalRead = 0;
-                while (totalRead < contentLength) {
-                    int read = in.read(body, totalRead, contentLength - totalRead);
-                    if (read == -1) {
+                StringBuilder sb = new StringBuilder();
+                int bytesLeft = contentLength;
+                while (bytesLeft > 0) {
+                    int ch = in.read();
+                    if (ch == -1) {
                         request.reset();
                         return request;
                     }
-                    totalRead += read;
+                    sb.append((char) ch);
+                    bytesLeft -= utf8Length((char) ch);
                 }
-                request.setBody(new String(body));
+                request.setBody(sb.toString());
             }
         } catch (SocketException e) {
             if ("Connection reset".equals(e.getMessage())) {
@@ -195,6 +199,13 @@ public class CustomWebServer {
             e.printStackTrace();
         }
         return request;
+    }
+
+    private static int utf8Length(char c) {
+        if (c < 0x80) return 1;
+        if (c < 0x800) return 2;
+        if (Character.isSurrogate(c)) return 2; // пара суррогатов = 4 байта
+        return 3;
     }
 
     private String sanitizePath(String path, Socket clientSocket) {
@@ -259,9 +270,10 @@ public class CustomWebServer {
 
     private void sendTextInResponse(ContentTypes contentType, String text, Socket socket) {
         try {
+            byte[] bodyBytes = text.getBytes(StandardCharsets.UTF_8);
             BufferedOutputStream out = new BufferedOutputStream(socket.getOutputStream());
-            out.write(makeResponseHeaders("200", "OK", contentType.getContentType(), text.length()).getBytes(StandardCharsets.UTF_8));
-            out.write(text.getBytes(StandardCharsets.UTF_8));
+            out.write(makeResponseHeaders("200", "OK", contentType.getContentType(), bodyBytes.length).getBytes(StandardCharsets.UTF_8));
+            out.write(bodyBytes);
             out.flush();
         } catch (IOException e) {
             e.printStackTrace();

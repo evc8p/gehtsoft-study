@@ -1,6 +1,20 @@
 package com.evch.rrm.customspring;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.util.Map;
+
 public class Helper {
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    public static ObjectMapper mapper() {
+        return MAPPER;
+    }
+
     static Object convertType(String value, Class<?> targetType) {
         if (targetType == String.class) return value;
         if (targetType == int.class || targetType == Integer.class)
@@ -27,5 +41,41 @@ public class Helper {
                 || type == String.class
                 || type == Integer.class || type == Long.class || type == Short.class || type == Byte.class
                 || type == Double.class || type == Float.class || type == Boolean.class;
+    }
+
+    static boolean isAcceptedBodyType(Type type) {
+        if (type instanceof ParameterizedType pt) {
+            // Allow Map<String, Object> only
+            return pt.getRawType() == Map.class
+                    && pt.getActualTypeArguments().length == 2
+                    && pt.getActualTypeArguments()[0] == String.class
+                    && (pt.getActualTypeArguments()[1] == Object.class ||  pt.getActualTypeArguments()[1] == String.class);
+        }
+        if (type instanceof Class<?> c) {
+            if (c == String.class || c == Map.class) {
+                return true;
+            }
+            // DTO: simple class, not primitive/wrapper/array/enum/interface/abstract class
+            return !isAcceptedType(c)
+                    && !c.isArray()
+                    && !c.isInterface()
+                    && !c.isEnum()
+                    && !Modifier.isAbstract(c.getModifiers());
+        }
+        return false;
+    }
+
+    static Object convertBody(String body, Type type) {
+        if (body == null || body.isBlank()) {
+            throw new IllegalArgumentException("Request body is required");
+        }
+        if (type == String.class) {
+            return body;
+        }
+        try {
+            return MAPPER.readValue(body, MAPPER.constructType(type));
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("Invalid request body: " + e.getOriginalMessage());
+        }
     }
 }

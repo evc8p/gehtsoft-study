@@ -1,15 +1,19 @@
 package com.evch.rrm.webserver;
 
+import com.evch.rrm.customspring.Helper;
 import com.evch.rrm.customspring.annotation.CustomGetMapping;
 import com.evch.rrm.customspring.annotation.CustomPostMapping;
 import com.evch.rrm.customspring.annotation.CustomRequestMapping;
 import com.evch.rrm.customspring.annotation.StaticRoute;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import org.json.JSONObject;
 
 import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.Properties;
 
 import static com.evch.rrm.customspring.contract.ServerResponse.DataType.*;
@@ -67,14 +71,9 @@ public class CustomHtmlController extends CustomController {
     }
 
     @CustomPostMapping("/api/echo")
-    public Response sendEcho(Request request) {
-        String response = """
-                {
-                    "echoOutput": "Server saw your message: %s"
-                }""";
-        String message = new JSONObject(request.getBody()).getString("message");
-        JSONObject json = new JSONObject();
-        json.put("echoOutput", "Server saw your message: " + message);
-        return new Response(JSON, json.toString());
+    public Response sendEcho(Request request) throws JsonProcessingException {
+        Map<String, Object> in = Helper.mapper().readValue(request.getBody(), new TypeReference<>() {});
+        Map<String, Object> out = Map.of("echoOutput", "Server saw your message: " + in.get("message"));
+        return new Response(JSON, Helper.mapper().writeValueAsString(out));
     }
 }

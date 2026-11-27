@@ -1,16 +1,19 @@
 package com.evch.rrm.customspring;
 
+import com.evch.rrm.customspring.annotation.CustomPathVariable;
+import com.evch.rrm.customspring.annotation.CustomRequestBody;
+import com.evch.rrm.customspring.annotation.CustomValue;
 import com.evch.rrm.customspring.contract.ServerRequest;
 import com.evch.rrm.customspring.contract.ServerResponse;
+import com.evch.rrm.customspring.model.AnnotationType;
 import com.evch.rrm.customspring.model.RouteToController;
 import lombok.Getter;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Objects;
+import java.lang.reflect.Type;
+import java.util.*;
 import java.util.regex.Matcher;
 
 public class RouteHandler {
@@ -33,17 +36,35 @@ public class RouteHandler {
                 return (ServerResponse) method.invoke(bean, null);
             } else {
                 Object[] parameters = new Object[method.getParameterCount()];
-                Matcher m = routeToController.getParametersPattern().matcher(prefix);
+                Matcher m = routeToController.getPathParametersPattern().matcher(prefix);
                 m.matches();
                 String[] methodParams = new String[m.groupCount()];
                 for (int j = 0; j < methodParams.length; j++) {
                     methodParams[j] = m.group(j + 1);
                 }
+                List<AnnotationType> parametersSchema = routeToController.getParametersSchema();
                 int index = 0;
                 for (int i = 0; i < method.getParameterCount(); i++) {
                     Parameter parameter = method.getParameters()[i];
                     if (ServerRequest.class.isAssignableFrom(parameter.getType())) {
                         parameters[i] = request;
+                        continue;
+                    }
+                    if (parametersSchema.get(i).getAnnotationType() == CustomRequestBody.class) {
+                        Type t = parameter.getParameterizedType();
+                        if (!Helper.isAcceptedBodyType(t)) {
+                            throw new IllegalArgumentException("Unsupported @CustomRequestBody type " + t.getTypeName() + " (method: " + method.getName() + ")");
+                        }
+                        String rawValue = request.getBody();
+                        try {
+                            parameters[i] = Helper.convertBody(rawValue, t);
+                        }  catch (IllegalArgumentException e) {
+                            return new ServerResponse(ServerResponse.DataType.ERROR, "400");
+                        }
+                        continue;
+                    }
+                    if (parametersSchema.get(i).getAnnotationType() == CustomValue.class) {
+                        parameters[i] = parametersSchema.get(i).getValue();
                         continue;
                     }
                     Class<?> paramType = parameter.getType();
@@ -66,11 +87,11 @@ public class RouteHandler {
     private RouteToController getRoute(Map<String, RouteToController> routes, ServerRequest request) {
         for (Map.Entry<String, RouteToController> entry : routes.entrySet()) {
             RouteToController route = entry.getValue();
-            Matcher m = route.getParametersPattern().matcher(request.getPath());
+            Matcher m = route.getPathParametersPattern().matcher(request.getPath());
             if (m.matches()) {
                 return route;
             }
-            m = route.getParametersPattern().matcher(request.getPrefix());
+            m = route.getPathParametersPattern().matcher(request.getPrefix());
             if (route.isStaticRoute() && m.matches()) {
                 return route;
             }

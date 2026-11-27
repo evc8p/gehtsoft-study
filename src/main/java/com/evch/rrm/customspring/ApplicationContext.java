@@ -2,7 +2,7 @@ package com.evch.rrm.customspring;
 
 import com.evch.rrm.customspring.annotation.*;
 import com.evch.rrm.customspring.contract.ServerRequest;
-import com.evch.rrm.customspring.model.ReflectiveWebServer;
+import com.evch.rrm.customspring.model.AnnotationType;
 import com.evch.rrm.customspring.model.RouteToController;
 
 import java.io.File;
@@ -178,11 +178,10 @@ public class ApplicationContext implements WebServer {
                             CustomHttpMethodMapping meta = annotation.annotationType().getAnnotation(CustomHttpMethodMapping.class);
                             if (Objects.nonNull(meta)) {
                                 hasCustomHttpMethodMappingAnnotation = true;
-                                if (httpMethodMappingParamsHaveValidAnnotationsAndTypes(method)) {
-                                    String[] paths = (String[]) annotation.annotationType().getMethod("value").invoke(annotation);
-                                    for (String path : paths) {
-                                        registerController(meta.httpMethod(), requestMappingPath + path, bean, method);
-                                    }
+                                List<AnnotationType> schema = checkHttpMethodMappingParamsHaveValidAnnotationsAndTypesAndGetParamSchema(method);
+                                String[] paths = (String[]) annotation.annotationType().getMethod("value").invoke(annotation);
+                                for (String path : paths) {
+                                    registerController(meta.httpMethod(), requestMappingPath + path, bean, method, schema);
                                 }
                             }
                         }
@@ -232,7 +231,7 @@ public class ApplicationContext implements WebServer {
         }
     }
 
-    private void registerController(String httpMethod, String path, Object bean, Method method) {
+    private void registerController(String httpMethod, String path, Object bean, Method method, List<AnnotationType> schema) {
         if (path.isEmpty()) {
             path = "/";
         }
@@ -249,16 +248,16 @@ public class ApplicationContext implements WebServer {
         }
         regex.append(Pattern.quote(path.substring(last)));
 
-        Pattern parametersPattern = Pattern.compile(regex.toString());
+        Pattern pathParametersPattern = Pattern.compile(regex.toString());
         Type[] parameterTypes = method.getGenericParameterTypes();
         boolean hasStaticRouteAnnotation = method.isAnnotationPresent(StaticRoute.class);
         Map<String, Map<String, RouteToController>> routesToControllers = routeHandler.getRoutesToControllers();
         RouteToController prev = routesToControllers.computeIfAbsent(httpMethod, r -> new HashMap<>()).
-                put(path, new RouteToController(bean, method, parametersPattern, parameterTypes, hasStaticRouteAnnotation));
+                put(path, new RouteToController(bean, method, pathParametersPattern, parameterTypes, hasStaticRouteAnnotation, schema));
         if (prev != null) {
             throw new IllegalStateException("Duplicate route: " + httpMethod + " " + path);
         }
-        System.out.println(path + " is assigned with " + method.getName() + " method" + "(" + httpMethod + " " + parametersPattern + ")");
+        System.out.println(path + " is assigned with " + method.getName() + " method" + "(" + httpMethod + " " + pathParametersPattern + ")");
     }
 
     private List<String> getRegexps(Method method, Class<? extends Annotation> annotation) {
@@ -327,7 +326,8 @@ public class ApplicationContext implements WebServer {
         }
     }
 
-    private boolean httpMethodMappingParamsHaveValidAnnotationsAndTypes(Method method) {
+    private List<AnnotationType> checkHttpMethodMappingParamsHaveValidAnnotationsAndTypesAndGetParamSchema(Method method) {
+        List<AnnotationType> schema = new ArrayList<>();
         for (Parameter parameter : method.getParameters()) {
             boolean isServerRequest = ServerRequest.class.isAssignableFrom(parameter.getType());
             if (isServerRequest) {
@@ -335,6 +335,7 @@ public class ApplicationContext implements WebServer {
                     throw new IllegalArgumentException("A parameter of type ServerRequest cannot have an annotation (class: " +
                             method.getDeclaringClass().getSimpleName() + ", method: " + method.getName() + ")");
                 }
+                schema.add(new AnnotationType(ServerRequest.class, null));
                 continue;
             }
 
@@ -350,8 +351,9 @@ public class ApplicationContext implements WebServer {
                         "Class: " + method.getDeclaringClass().getSimpleName() + ".\nMethod: " + method.getName() + ").\nParameter: " + parameter.getName());
             }
 
-            if (parameter.isAnnotationPresent(CustomPathVariable.class)) {
-                if (parameter.getType() instanceof Class<?> t) {
+            if (parameter.isAnnotationPresent(CustomPathVariable.class) || parameter.isAnnotationPresent(CustomQueryParameter.class)) {
+                if (parameter.getType() instanceof Class<?>) {
+                    Class<?> t = parameter.getType();
                     if (!Helper.isAcceptedType(t)) {
                         throw new IllegalArgumentException("A path variable must be of a primitive type (or the type of its wrapper class) or a String: " +
                                 ".\nMethod: " + method.getName() + ").\nParameter: " + parameter.getName());
@@ -360,8 +362,20 @@ public class ApplicationContext implements WebServer {
                     throw new IllegalArgumentException("Unsupported generic type.\nMethod: " + method.getName() + ").\nParameter: " + parameter.getName());
                 }
             }
+            if (parameter.isAnnotationPresent(CustomPathVariable.class)) {
+                schema.add(new AnnotationType(CustomPathVariable.class, null));
+            }
+            if (parameter.isAnnotationPresent(CustomRequestBody.class)) {
+                schema.add(new AnnotationType(CustomRequestBody.class, null));
+            }
+            if (parameter.isAnnotationPresent(CustomQueryParameter.class)) {
+                schema.add(new AnnotationType(CustomQueryParameter.class, null));
+            }
+            if (parameter.isAnnotationPresent(CustomValue.class)) {
+                schema.add(new AnnotationType(CustomValue.class, parameter.getDeclaredAnnotation(CustomValue.class).value()));
+            }
         }
-        return true;
+        return schema.size() == method.getParameters().length ? schema : null;
     }
 
     @Override
