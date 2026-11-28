@@ -29,6 +29,7 @@ public class CustomWebServer {
     private volatile boolean isKeepAlive = true;
     @CustomAutowired
     private RouteHandler routeHandler;
+    private int maxUriLength = 1024;
     private int maxPathLength = 512;
 
     public CustomWebServer(Integer port, Integer threadPoolSize, Boolean useVirtualThreads) {
@@ -39,7 +40,11 @@ public class CustomWebServer {
         this.executor = new CustomExecutorService(threadPoolSize, useVirtualThreads);
 
         Properties properties = CustomWebServerProperties.get();
+        this.maxUriLength = properties.getProperty("max_uri_length") != null ? Integer.parseInt(properties.getProperty("max_uri_length")) : this.maxUriLength;
         this.maxPathLength = properties.getProperty("max_path_length") != null ? Integer.parseInt(properties.getProperty("max_path_length")) : this.maxPathLength;
+        if (maxUriLength < maxPathLength) {
+            throw new IllegalArgumentException(this.getClass().getSimpleName() + ": the URI must be longer than or equal to the path");
+        }
     }
 
     public void start() throws IOException {
@@ -105,6 +110,9 @@ public class CustomWebServer {
                 case TEXT -> sendTextInResponse(ContentTypes.TEXT, response.getData(), clientSocket);
                 case ERROR -> {
                     switch (response.getData()) {
+                        case "400":
+                            send400(clientSocket);
+                            break;
                         case "404":
                             send404(clientSocket);
                             break;
@@ -156,9 +164,11 @@ public class CustomWebServer {
             String line = in.readLine();
             String[] data = line.split(" ", 3);
             request.setMethod(data[0].trim().toUpperCase());
-            request.setUri(data[1].trim());
+            request.setUri(sanitizeUri(data[1].trim()));
             request.setPath(sanitizePath(request.getPath(), clientSocket));
             request.setVersion(data[2].trim().toUpperCase());
+            request.setRawQuery(request.getRawQuery());
+            request.setQueryParameters(sanitizeAndParseQuery(request.getRawQuery(), clientSocket));
 
             //get request headers
             int contentLength = 0;
@@ -204,25 +214,32 @@ public class CustomWebServer {
     private static int utf8Length(char c) {
         if (c < 0x80) return 1;
         if (c < 0x800) return 2;
-        if (Character.isSurrogate(c)) return 2; // пара суррогатов = 4 байта
+        if (Character.isSurrogate(c)) return 2; // 4 bytes
         return 3;
+    }
+
+    private String sanitizeUri(String uri) {
+        return uri.length() > maxUriLength ? uri.substring(0, maxUriLength) : uri;
     }
 
     private String sanitizePath(String path, Socket clientSocket) {
         path = path.length() > maxPathLength ? path.substring(0, maxPathLength) : path;
         String lower = path.toLowerCase();
         if (!lower.startsWith("/") || lower.contains("%2f") || lower.contains("%5c")) {
-            send400(clientSocket); // encoded / and \
+            System.out.println("400: encoded / and \\\\");
+            send400(clientSocket);
         }
         try {
             path = URLDecoder.decode(path.replace("+", "%2B"), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
-            send400(clientSocket); //%zz or % at the end
+            System.out.println("400: %zz or % at the end");
+            send400(clientSocket);
         }
         for (int i = 0; i < path.length(); i++) {
             char c = path.charAt(i);
             if (c < 0x20 || c == 0x7F || c == '\\') {
-                send400(clientSocket); // restricted symbols
+                System.out.println("400: restricted symbols");
+                send400(clientSocket);
             }
         }
         Deque<String> stack = new ArrayDeque<>();
@@ -230,7 +247,8 @@ public class CustomWebServer {
             if (seg.isEmpty() || seg.equals(".")) continue;
             if (seg.equals("..")) {
                 if (stack.isEmpty()) {
-                    send400(clientSocket); // out of root
+                    System.out.println("400: out of root");
+                    send400(clientSocket);
                 }
                 stack.removeLast();
             } else {
@@ -238,6 +256,52 @@ public class CustomWebServer {
             }
         }
         return "/" + String.join("/", stack);
+    }
+
+    private Map<String, List<String>> sanitizeAndParseQuery(String rawQuery, Socket clientSocket) {
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        if (rawQuery == null || rawQuery.isEmpty()) return result;
+
+        if (rawQuery.length() > 2048) {
+            System.out.println("400: Query too long");
+            send400(clientSocket);
+        }
+
+        String[] pairs = rawQuery.split("&");
+        if (pairs.length > 50) {
+            System.out.println("400: Too many query parameters");
+            send400(clientSocket);
+        }
+
+        for (String pair : pairs) {
+            if (pair.isEmpty()) continue;
+            int equalsIndex = pair.indexOf('=');
+            String rawKey = equalsIndex < 0 ? pair : pair.substring(0, equalsIndex);
+            String rawValue = equalsIndex < 0 ? "" : pair.substring(equalsIndex + 1);
+
+            String key = decode(rawKey, clientSocket);
+            String value = decode(rawValue, clientSocket);
+            result.computeIfAbsent(key, k -> new ArrayList<>()).add(value);
+        }
+        return result;
+    }
+
+    private String decode(String s, Socket clientSocket) {
+        String d = "";
+        try {
+            d = URLDecoder.decode(s, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            System.out.println("400: Bad query encoding");
+            send400(clientSocket);
+        }
+        for (int i = 0; i < d.length(); i++) {
+            char c = d.charAt(i);
+            if (c < 0x20 || c == 0x7F) {
+                System.out.println("400: Bad query character");
+                send400(clientSocket);
+            }
+        }
+        return d;
     }
 
     private void sendFileInResponse(String filePath, Socket socket) {

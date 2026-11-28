@@ -4,12 +4,12 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 public class ServerRequest {
-    @Getter
-    @Setter
+    @Getter @Setter
     private String method;
     @Getter @Setter
     private String uri;
@@ -23,7 +23,9 @@ public class ServerRequest {
     private String path = null;
     private String prefix = null;
     @Getter @Setter
-    private String query = null;
+    private String rawQuery = null;
+    @Getter @Setter
+    private Map<String, List<String>> queryParameters;
 
     public void reset() {
         method = "";
@@ -34,41 +36,40 @@ public class ServerRequest {
     }
 
     public String getPath() {
-        if (Objects.isNull(path)) {
-            path = uri.contains("?") ? uri.substring(0, uri.indexOf("?")) : uri;
+        if (Objects.isNull(this.path)) {
+            this.path = this.uri.contains("?") ? this.uri.substring(0, this.uri.indexOf("?")) : this.uri;
         }
-        return path;
+        return this.path;
     }
 
     public String getPrefix() {
-        if (Objects.isNull(prefix)) {
-            prefix = getPath().replaceAll("[^/]+\\.[^/]+$", "");
-            if (prefix.length() > 1 && prefix.endsWith("/")) prefix = prefix.substring(0, prefix.length() - 1);
+        if (Objects.isNull(this.prefix)) {
+            this.prefix = getPath().replaceAll("[^/]+\\.[^/]+$", "");
+            if (prefix.length() > 1 && prefix.endsWith("/"))
+                this.prefix = this.prefix.substring(0, this.prefix.length() - 1);
         }
-        return prefix;
+        return this.prefix;
     }
 
-    public String getQuery() {
-        if (Objects.isNull(query)) {
-            query = uri.contains("?") ? uri.substring(uri.indexOf("?")) : "";
-            if (query.length() == 1) {
-                query = "";
-            }
+    public String getRawQuery() {
+        if (Objects.isNull(this.rawQuery)) {
+            this.rawQuery = this.uri.contains("?") ? this.uri.substring(this.uri.indexOf("?") + 1).trim() : "";
         }
-        return query;
+        return this.rawQuery;
     }
 
     @Override
     public String toString() {
-        return "ServerRequest\n{" +
+        return "ServerRequest{" +
                 "method='" + method + '\'' +
-                ", \nuri='" + uri + '\'' +
-                ", \nversion='" + version + '\'' +
-                ", \nheaders=" + headers +
-                ", \nbody='" + body + '\'' +
-                ", \npath='" + path + '\'' +
-                ", \nprefix='" + prefix + '\'' +
-                ", \nquery='" + query + '\'' +
-                "\n" + '}' + "\n";
+                ", uri='" + uri + '\'' +
+                ", version='" + version + '\'' +
+                ", headers=" + headers +
+                ", body='" + body + '\'' +
+                ", path='" + path + '\'' +
+                ", prefix='" + prefix + '\'' +
+                ", rawQuery='" + rawQuery + '\'' +
+                ", queryParameters=" + queryParameters +
+                '}';
     }
 }

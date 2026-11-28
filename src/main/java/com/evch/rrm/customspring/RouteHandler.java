@@ -1,6 +1,7 @@
 package com.evch.rrm.customspring;
 
 import com.evch.rrm.customspring.annotation.CustomPathVariable;
+import com.evch.rrm.customspring.annotation.CustomQueryParameter;
 import com.evch.rrm.customspring.annotation.CustomRequestBody;
 import com.evch.rrm.customspring.annotation.CustomValue;
 import com.evch.rrm.customspring.contract.ServerRequest;
@@ -12,8 +13,10 @@ import lombok.Getter;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
-import java.lang.reflect.Type;
-import java.util.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 
 public class RouteHandler {
@@ -36,43 +39,53 @@ public class RouteHandler {
                 return (ServerResponse) method.invoke(bean, null);
             } else {
                 Object[] parameters = new Object[method.getParameterCount()];
-                Matcher m = routeToController.getPathParametersPattern().matcher(prefix);
-                m.matches();
-                String[] methodParams = new String[m.groupCount()];
-                for (int j = 0; j < methodParams.length; j++) {
-                    methodParams[j] = m.group(j + 1);
-                }
                 List<AnnotationType> parametersSchema = routeToController.getParametersSchema();
-                int index = 0;
+                int pathParamsIndex = 0;
                 for (int i = 0; i < method.getParameterCount(); i++) {
+                    AnnotationType schema = parametersSchema.get(i);
                     Parameter parameter = method.getParameters()[i];
                     if (ServerRequest.class.isAssignableFrom(parameter.getType())) {
                         parameters[i] = request;
                         continue;
                     }
-                    if (parametersSchema.get(i).getAnnotationType() == CustomRequestBody.class) {
-                        Type t = parameter.getParameterizedType();
-                        if (!Helper.isAcceptedBodyType(t)) {
-                            throw new IllegalArgumentException("Unsupported @CustomRequestBody type " + t.getTypeName() + " (method: " + method.getName() + ")");
+                    if (schema.getAnnotationType() == CustomPathVariable.class) {
+                        Matcher m = routeToController.getPathParametersPattern().matcher(prefix);
+                        m.matches();
+                        String[] methodParams = new String[m.groupCount()];
+                        for (int j = 0; j < methodParams.length; j++) {
+                            methodParams[j] = m.group(j + 1);
                         }
-                        String rawValue = request.getBody();
+                        Class<?> paramType = parameter.getType();
+                        String rawValue = methodParams[pathParamsIndex++];
                         try {
-                            parameters[i] = Helper.convertBody(rawValue, t);
-                        }  catch (IllegalArgumentException e) {
+                            parameters[i] = Helper.convertType(rawValue, paramType);
+                        } catch (IllegalArgumentException e) {
+                            System.out.println(e.getMessage());
                             return new ServerResponse(ServerResponse.DataType.ERROR, "400");
                         }
                         continue;
                     }
-                    if (parametersSchema.get(i).getAnnotationType() == CustomValue.class) {
-                        parameters[i] = parametersSchema.get(i).getValue();
+                    if (schema.getAnnotationType() == CustomRequestBody.class) {
+                        String rawValue = request.getBody();
+                        try {
+                            parameters[i] = Helper.convertBody(rawValue, parameter.getParameterizedType());
+                        } catch (IllegalArgumentException e) {
+                            System.out.println(e.getMessage());
+                            return new ServerResponse(ServerResponse.DataType.ERROR, "400");
+                        }
                         continue;
                     }
-                    Class<?> paramType = parameter.getType();
-                    if (Helper.isAcceptedType(paramType)) {
-                        String rawValue = methodParams[index++];
-                        parameters[i] = Helper.convertType(rawValue, paramType);
-                    } else {
-                        return new ServerResponse(ServerResponse.DataType.ERROR, "404");
+                    if (schema.getAnnotationType() == CustomQueryParameter.class) {
+                        try {
+                            parameters[i] = Helper.convertQuery(request.getQueryParameters(), schema.getValue(), parameter.getParameterizedType());
+                        } catch (IllegalArgumentException e) {
+                            System.out.println(e.getMessage());
+                            return new ServerResponse(ServerResponse.DataType.ERROR, "400");
+                        }
+                        continue;
+                    }
+                    if (schema.getAnnotationType() == CustomValue.class) {
+                        parameters[i] = schema.getValue();
                     }
                 }
                 return (ServerResponse) method.invoke(bean, parameters);

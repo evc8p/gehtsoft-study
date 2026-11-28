@@ -115,7 +115,7 @@ public class ApplicationContext implements WebServer {
         for (int i = 0; i < parameters.length; i++) {
             Parameter parameter = constructor.getParameters()[i];
             Class<?> paramType = parameter.getType();
-            if (Helper.isAcceptedType(paramType)) {
+            if (Helper.isAcceptedPathType(paramType)) {
                 if (parameter.isAnnotationPresent(CustomValue.class)) {
                     String rawValue = parameter.getAnnotation(CustomValue.class).value();
                     if ((Objects.isNull(rawValue) || rawValue.isEmpty()) && (properties == null || properties.getProperty(clazz.getName() + i) == null)) { // Example: com.evch.rrm.webserver.CustomUserController0 - first parameter in properties
@@ -219,7 +219,7 @@ public class ApplicationContext implements WebServer {
                 }
                 if (field.isAnnotationPresent(CustomValue.class)) {
                     String rawValue = field.getAnnotation(CustomValue.class).value();
-                    if (rawValue.isEmpty() || !(Helper.isAcceptedType(field.getType()))) {
+                    if (rawValue.isEmpty() || !(Helper.isAcceptedPathType(field.getType()))) {
                         throw new IllegalArgumentException("The CustomValue value is missing or is not primitive type or type of String.\nThe field: " + field.getName() + " in the " + bean);
                     } else {
                         field.setAccessible(true);
@@ -348,28 +348,32 @@ public class ApplicationContext implements WebServer {
             }
             if (annotations.length > 1) {
                 throw new IllegalArgumentException("A parameter can have only one annotation.\n" +
-                        "Class: " + method.getDeclaringClass().getSimpleName() + ".\nMethod: " + method.getName() + ").\nParameter: " + parameter.getName());
+                        "Class: " + method.getDeclaringClass().getSimpleName() + ".\nMethod: " + method.getName() + ".\nParameter: " + parameter.getName());
             }
 
-            if (parameter.isAnnotationPresent(CustomPathVariable.class) || parameter.isAnnotationPresent(CustomQueryParameter.class)) {
-                if (parameter.getType() instanceof Class<?>) {
-                    Class<?> t = parameter.getType();
-                    if (!Helper.isAcceptedType(t)) {
-                        throw new IllegalArgumentException("A path variable must be of a primitive type (or the type of its wrapper class) or a String: " +
-                                ".\nMethod: " + method.getName() + ").\nParameter: " + parameter.getName());
-                    }
-                } else {
-                    throw new IllegalArgumentException("Unsupported generic type.\nMethod: " + method.getName() + ").\nParameter: " + parameter.getName());
-                }
-            }
             if (parameter.isAnnotationPresent(CustomPathVariable.class)) {
+                if (!Helper.isAcceptedPathType(parameter.getType())) {
+                    throw new IllegalArgumentException("A path variable must be of a primitive type (or the type of its wrapper class) or a String: " +
+                            ".\nMethod: " + method.getName() + ".\nParameter: " + parameter.getName());
+                }
                 schema.add(new AnnotationType(CustomPathVariable.class, null));
             }
             if (parameter.isAnnotationPresent(CustomRequestBody.class)) {
+                Type t = parameter.getParameterizedType();
+                if (!Helper.isAcceptedBodyType(t)) {
+                    throw new IllegalArgumentException("A request body must be of a type String or Map<String, Object> or Map<String, String>: " +
+                            ".\nMethod: " + method.getName() + ".\nParameter: " + parameter.getName());
+                }
                 schema.add(new AnnotationType(CustomRequestBody.class, null));
             }
             if (parameter.isAnnotationPresent(CustomQueryParameter.class)) {
-                schema.add(new AnnotationType(CustomQueryParameter.class, null));
+                Type t = parameter.getParameterizedType();
+                String queryParameterValue = parameter.getDeclaredAnnotation(CustomQueryParameter.class).value();
+                if (!Helper.isAcceptedQueryType(t, queryParameterValue)) {
+                    throw new IllegalArgumentException("A query parameter must be of a types: Map<String, List<String>> (CustomQueryParameter value must be empty), List<String> or a String (CustomQueryParameter value must be not empty): " +
+                            ".\nMethod: " + method.getName() + ".\nParameter: " + parameter.getName());
+                }
+                schema.add(new AnnotationType(CustomQueryParameter.class, queryParameterValue));
             }
             if (parameter.isAnnotationPresent(CustomValue.class)) {
                 schema.add(new AnnotationType(CustomValue.class, parameter.getDeclaredAnnotation(CustomValue.class).value()));
