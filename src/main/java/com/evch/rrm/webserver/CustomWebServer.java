@@ -31,6 +31,7 @@ public class CustomWebServer {
     private RouteHandler routeHandler;
     private int maxUriLength = 1024;
     private int maxPathLength = 512;
+    private int backlog = 50;
 
     public CustomWebServer(Integer port, Integer threadPoolSize, Boolean useVirtualThreads) {
         if (port < 0 || port > 65535) {
@@ -42,6 +43,7 @@ public class CustomWebServer {
         Properties properties = CustomWebServerProperties.get();
         this.maxUriLength = properties.getProperty("max_uri_length") != null ? Integer.parseInt(properties.getProperty("max_uri_length")) : this.maxUriLength;
         this.maxPathLength = properties.getProperty("max_path_length") != null ? Integer.parseInt(properties.getProperty("max_path_length")) : this.maxPathLength;
+        this.backlog = properties.getProperty("backlog") != null ? Integer.parseInt(properties.getProperty("backlog")) : this.backlog;
         if (maxUriLength < maxPathLength) {
             throw new IllegalArgumentException(this.getClass().getSimpleName() + ": the URI must be longer than or equal to the path");
         }
@@ -50,7 +52,7 @@ public class CustomWebServer {
     public void start() throws IOException {
         running = true;
         try {
-            this.serverSocket = new ServerSocket(port);
+            this.serverSocket = new ServerSocket(port, backlog);
         } catch (IOException e) {
             throw new SocketException("The server socket can not be created. " + e.getStackTrace());
         }
@@ -102,6 +104,7 @@ public class CustomWebServer {
 
     private boolean handleClient(Socket clientSocket) {
         Request request = parseAndExtractRequest(clientSocket);
+        if (request == null) return false;
         ServerResponse response;
         if (checkRequest(request) && Objects.nonNull(response = routeHandler.handleRequest(request)) && Objects.nonNull(response.getDataType())) {
             switch (response.getDataType()) {
@@ -111,28 +114,28 @@ public class CustomWebServer {
                 case ERROR -> {
                     switch (response.getData()) {
                         case "400":
-                            send400(clientSocket);
+                            sendError(clientSocket, "400 (Bad Request)");
                             break;
                         case "404":
-                            send404(clientSocket);
+                            sendError(clientSocket, "404 Not found");
                             break;
                         case "405":
-                            send405(clientSocket);
+                            sendError(clientSocket, "405 Method Not Allowed");
                             break;
                         case "500":
-                            send500(clientSocket);
+                            sendError(clientSocket, "500 Internal Server Error");
                     }
                 }
             }
         } else {
-            send404(clientSocket);
+            sendError(clientSocket, "404 Not found");
         }
         return !(request.getHeaders().containsKey("CONNECTION") && request.getHeaders().get("CONNECTION").contains("CLOSE"));
     }
 
     // package-private for tests
     boolean checkRequest(Request request) {
-        if (request == null || !"HTTP/1.1".equals(request.getVersion())) {
+        if (!"HTTP/1.1".equals(request.getVersion())) {
             return false;
         }
         return switch (request.getMethod()) {
@@ -162,6 +165,7 @@ public class CustomWebServer {
 
             //get a request 1st line
             String line = in.readLine();
+            if (line == null) return null;
             String[] data = line.split(" ", 3);
             request.setMethod(data[0].trim().toUpperCase());
             request.setUri(sanitizeUri(data[1].trim()));
@@ -190,8 +194,7 @@ public class CustomWebServer {
                 while (bytesLeft > 0) {
                     int ch = in.read();
                     if (ch == -1) {
-                        request.reset();
-                        return request;
+                        return null;
                     }
                     sb.append((char) ch);
                     bytesLeft -= utf8Length((char) ch);
@@ -204,9 +207,16 @@ public class CustomWebServer {
             } else {
                 e.printStackTrace();
             }
-        } catch (SocketTimeoutException ignored) {
+            return null;
+        } catch (SocketTimeoutException | IllegalArgumentException e) {
+            return null;
+        } catch (ArrayIndexOutOfBoundsException e) {
+            System.out.println("400: malformed request");
+            sendError(clientSocket, "400 (Bad Request)");
+            return null;
         } catch (IOException e) {
             e.printStackTrace();
+            return null;
         }
         return request;
     }
@@ -227,19 +237,22 @@ public class CustomWebServer {
         String lower = path.toLowerCase();
         if (!lower.startsWith("/") || lower.contains("%2f") || lower.contains("%5c")) {
             System.out.println("400: encoded / and \\\\");
-            send400(clientSocket);
+            sendError(clientSocket, "400 (Bad Request)");
+            throw new IllegalArgumentException();
         }
         try {
             path = URLDecoder.decode(path.replace("+", "%2B"), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
             System.out.println("400: %zz or % at the end");
-            send400(clientSocket);
+            sendError(clientSocket, "400 (Bad Request)");
+            throw new IllegalArgumentException();
         }
         for (int i = 0; i < path.length(); i++) {
             char c = path.charAt(i);
             if (c < 0x20 || c == 0x7F || c == '\\') {
                 System.out.println("400: restricted symbols");
-                send400(clientSocket);
+                sendError(clientSocket, "400 (Bad Request)");
+                throw new IllegalArgumentException();
             }
         }
         Deque<String> stack = new ArrayDeque<>();
@@ -248,7 +261,8 @@ public class CustomWebServer {
             if (seg.equals("..")) {
                 if (stack.isEmpty()) {
                     System.out.println("400: out of root");
-                    send400(clientSocket);
+                    sendError(clientSocket, "400 (Bad Request)");
+                    throw new IllegalArgumentException();
                 }
                 stack.removeLast();
             } else {
@@ -264,13 +278,15 @@ public class CustomWebServer {
 
         if (rawQuery.length() > 2048) {
             System.out.println("400: Query too long");
-            send400(clientSocket);
+            sendError(clientSocket, "400 (Bad Request)");
+            throw new IllegalArgumentException();
         }
 
         String[] pairs = rawQuery.split("&");
         if (pairs.length > 50) {
             System.out.println("400: Too many query parameters");
-            send400(clientSocket);
+            sendError(clientSocket, "400 (Bad Request)");
+            throw new IllegalArgumentException();
         }
 
         for (String pair : pairs) {
@@ -292,13 +308,15 @@ public class CustomWebServer {
             d = URLDecoder.decode(s, StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
             System.out.println("400: Bad query encoding");
-            send400(clientSocket);
+            sendError(clientSocket, "400 (Bad Request)");
+            throw new IllegalArgumentException();
         }
         for (int i = 0; i < d.length(); i++) {
             char c = d.charAt(i);
             if (c < 0x20 || c == 0x7F) {
                 System.out.println("400: Bad query character");
-                send400(clientSocket);
+                sendError(clientSocket, "400 (Bad Request)");
+                throw new IllegalArgumentException();
             }
         }
         return d;
@@ -321,7 +339,7 @@ public class CustomWebServer {
                 }
                 out.flush();
             } catch (NoSuchElementException | IOException e) {
-                send404(socket);
+                sendError(socket, "404 Not found");
             } finally {
                 if (in != null) {
                     in.close();
@@ -349,39 +367,13 @@ public class CustomWebServer {
         return String.format(responseImageHeaders, statusCode, message, contentType, sourceLength);
     }
 
-    private void send400(Socket socket) {
-        try (BufferedOutputStream out = new BufferedOutputStream(socket.getOutputStream())) {
-            out.write(("HTTP/1.1 400 (Bad Request)\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+    private void sendError(Socket socket, String status) {
+        try {
+            OutputStream out = socket.getOutputStream();   // без try-with-resources
+            out.write(("HTTP/1.1 " + status + "\r\nContent-Length: 0\r\n\r\n").getBytes(StandardCharsets.UTF_8));
             out.flush();
         } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    private void send404(Socket socket) {
-        try (BufferedOutputStream out = new BufferedOutputStream(socket.getOutputStream())) {
-            out.write(("HTTP/1.1 404 Not Found\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-            out.flush();
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    private void send405(Socket socket) {
-        try (BufferedOutputStream out = new BufferedOutputStream(socket.getOutputStream())) {
-            out.write(("HTTP/1.1 405 Method Not Allowed\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-            out.flush();
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    private void send500(Socket socket) {
-        try (BufferedOutputStream out = new BufferedOutputStream(socket.getOutputStream())) {
-            out.write(("HTTP/1.1 500 Internal Server Error\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-            out.flush();
-        } catch (IOException e) {
-            throw new RuntimeException(e);
+            e.printStackTrace();
         }
     }
 

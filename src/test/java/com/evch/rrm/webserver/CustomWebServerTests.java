@@ -18,12 +18,6 @@ public class CustomWebServerTests   {
     }
 
     @Test
-    public void checkRequestShouldReturnFalseIfRequestIsNullNegative(){
-        Request request = null;
-        assertFalse(customWebServer.checkRequest(request));
-    }
-
-    @Test
     public void checkRequestShouldReturnFalseIfHttpVersionIsNot11Negative(){
         Request request = new Request();
         request.setMethod("GET");

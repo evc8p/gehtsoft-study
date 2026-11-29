@@ -93,8 +93,8 @@ public class RouteHandler {
         } catch (IllegalAccessException | InvocationTargetException | IllegalArgumentException |
                  NullPointerException | ExceptionInInitializerError e) {
             e.printStackTrace();
+            return new ServerResponse(ServerResponse.DataType.ERROR, "500");
         }
-        return null;
     }
 
     private RouteToController getRoute(Map<String, RouteToController> routes, ServerRequest request) {

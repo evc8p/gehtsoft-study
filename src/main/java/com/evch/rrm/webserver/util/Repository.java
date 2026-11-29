@@ -12,13 +12,14 @@ import java.util.Properties;
 
 public class Repository {
     private static final Properties properties = new Properties();
-    private static final Object LOCK = new Object();
+    private static final Object LOCK_GET_CONNECTION = new Object();
+    private static final Object LOCK_CLOSE_CONNECTION = new Object();
     private static final HikariConfig hikariConfig = new HikariConfig();
     private static volatile HikariDataSource hikariDataSource = null;
 
     public static Connection getConnection() throws SQLException {
         if (hikariDataSource == null) {
-            synchronized (LOCK) {
+            synchronized (LOCK_GET_CONNECTION) {
                 if (hikariDataSource == null) {
                     try (InputStream in = Repository.class.getClassLoader().getResourceAsStream("db.properties")) {
                         if (in == null) {
@@ -50,7 +51,11 @@ public class Repository {
 
     public static void closeConnection() {
         if (Objects.nonNull(hikariDataSource)) {
-            hikariDataSource.close();
+            synchronized (LOCK_CLOSE_CONNECTION) {
+                if (Objects.nonNull(hikariDataSource)) {
+                    hikariDataSource.close();
+                }
+            }
         }
     }
 }

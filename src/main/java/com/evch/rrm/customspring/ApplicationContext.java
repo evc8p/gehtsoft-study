@@ -24,8 +24,8 @@ public class ApplicationContext implements WebServer {
     }
 
     public static void main(String[] args) throws Exception {
-        ApplicationContext virtualServerContext = new ApplicationContext("com.evch.rrm.webserver", null, new Object[]{8080, 100, true});
-        ApplicationContext platformServerContext = new ApplicationContext("com.evch.rrm.webserver", null, new Object[]{8081, 50, false});
+        ApplicationContext virtualServerContext = new ApplicationContext("com.evch.rrm.webserver", null, new Object[]{8080, 150, true});
+        ApplicationContext platformServerContext = new ApplicationContext("com.evch.rrm.webserver", null, new Object[]{8081, 150, false});
 
         try {
             virtualServerContext.start();
@@ -241,9 +241,10 @@ public class ApplicationContext implements WebServer {
         Matcher m = COMPILED_PATH_PATTERN.matcher(path);
         StringBuilder regex = new StringBuilder();
         int last = 0;
+        int index = 0;
         while (m.find()) {
             regex.append(Pattern.quote(path.substring(last, m.start())));
-            regex.append("(").append(regexpsForPathVariablesAnnotations).append(")");
+            regex.append("(").append(regexpsForPathVariablesAnnotations.get(index++)).append(")");
             last = m.end();
         }
         regex.append(Pattern.quote(path.substring(last)));

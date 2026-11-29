@@ -22,7 +22,7 @@ public class CustomUserController extends CustomController {
     public Response getAllUsers() {
         List<CustomUserDto> users = userService.getAllUsers();
         List<String> usersNames = new ArrayList<>();
-        users.forEach(userDto -> usersNames.add(userDto.getName()));
+        users.forEach(userDto -> usersNames.add(userDto.getId() + ":" + userDto.getName()));
         return new Response(TEXT, usersNames.toString());
     }
 
