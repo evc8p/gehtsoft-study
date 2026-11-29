@@ -1,8 +1,8 @@
 package com.evch.rrm.customspring;
 
 import com.evch.rrm.customspring.annotation.CustomPathVariable;
-import com.evch.rrm.customspring.annotation.CustomQueryParameter;
 import com.evch.rrm.customspring.annotation.CustomRequestBody;
+import com.evch.rrm.customspring.annotation.CustomRequestParam;
 import com.evch.rrm.customspring.annotation.CustomValue;
 import com.evch.rrm.customspring.contract.ServerRequest;
 import com.evch.rrm.customspring.contract.ServerResponse;
@@ -75,7 +75,7 @@ public class RouteHandler {
                         }
                         continue;
                     }
-                    if (schema.getAnnotationType() == CustomQueryParameter.class) {
+                    if (schema.getAnnotationType() == CustomRequestParam.class) {
                         try {
                             parameters[i] = Helper.convertQuery(request.getQueryParameters(), schema.getValue(), parameter.getParameterizedType());
                         } catch (IllegalArgumentException e) {

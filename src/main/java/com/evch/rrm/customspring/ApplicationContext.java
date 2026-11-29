@@ -366,14 +366,14 @@ public class ApplicationContext implements WebServer {
                 }
                 schema.add(new AnnotationType(CustomRequestBody.class, null));
             }
-            if (parameter.isAnnotationPresent(CustomQueryParameter.class)) {
+            if (parameter.isAnnotationPresent(CustomRequestParam.class)) {
                 Type t = parameter.getParameterizedType();
-                String queryParameterValue = parameter.getDeclaredAnnotation(CustomQueryParameter.class).value();
+                String queryParameterValue = parameter.getDeclaredAnnotation(CustomRequestParam.class).value();
                 if (!Helper.isAcceptedQueryType(t, queryParameterValue)) {
-                    throw new IllegalArgumentException("A query parameter must be of a types: Map<String, List<String>> (CustomQueryParameter value must be empty), List<String> or a String (CustomQueryParameter value must be not empty): " +
+                    throw new IllegalArgumentException("A query parameter must be of a types: Map<String, List<String>> (CustomRequestParam value must be empty), List<String> or a String (CustomRequestParam value must be not empty): " +
                             ".\nMethod: " + method.getName() + ".\nParameter: " + parameter.getName());
                 }
-                schema.add(new AnnotationType(CustomQueryParameter.class, queryParameterValue));
+                schema.add(new AnnotationType(CustomRequestParam.class, queryParameterValue));
             }
             if (parameter.isAnnotationPresent(CustomValue.class)) {
                 schema.add(new AnnotationType(CustomValue.class, parameter.getDeclaredAnnotation(CustomValue.class).value()));

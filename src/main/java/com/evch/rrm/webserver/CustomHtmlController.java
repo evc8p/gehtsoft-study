@@ -75,7 +75,7 @@ public class CustomHtmlController extends CustomController {
     }
 
     @CustomGetMapping("/query")
-    public Response getTwoQueryParameters(@CustomQueryParameter() Map<String, List<String>> p1, @CustomQueryParameter("test2") List<String> p2, @CustomQueryParameter("test3") String p3) throws JsonProcessingException {
+    public Response getTwoQueryParameters(@CustomRequestParam() Map<String, List<String>> p1, @CustomRequestParam("test2") List<String> p2, @CustomRequestParam("test3") String p3) throws JsonProcessingException {
         return new Response(TEXT, "p1 = " + (p1 == null ? "not present" : p1) + ", p2 = " + (p2 == null ? "not present" : p2) + ", p3 = " + (p3 == null ? "not present" : p3));
     }
 }
