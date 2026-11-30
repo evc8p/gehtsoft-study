@@ -18,7 +18,7 @@ public class CustomExecutorService implements ExecutorService {
     private long waitingWorkersTimeoutMs = 900_000L; // 15 minutes
     @Getter
     @Setter
-    private long waitingForNewTasksTimeoutMs = 20;
+    private long waitingForNewTasksTimeoutMs = 2;
     private final List<Thread> workers;
     private final BlockingQueue<Runnable> tasks;
     private final int maxCorePoolSize;
@@ -61,7 +61,7 @@ public class CustomExecutorService implements ExecutorService {
                 try {
                     if (workers.size() < maxCorePoolSize) {
                         Runnable task = tasks.poll(waitingForNewTasksTimeoutMs, TimeUnit.MILLISECONDS);
-                        if (task != null) {
+                        if (task != null && workers.size() < maxCorePoolSize) {
                             addWorkersLock.lock();
                             workers.addLast(useVirtualThreads ? Thread.ofVirtual().start(task) : Thread.ofPlatform().start(task));
                             addWorkersLock.unlock();

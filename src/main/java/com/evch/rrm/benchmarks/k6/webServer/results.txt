@@ -1,0 +1,106 @@
+Virtual threads:
+
+execution: local
+        script: test_100_30_virt.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 500 max VUs, 1m30s max duration (incl. graceful stop):
+              * default: Up to 500 looping VUs for 1m0s over 4 stages (gracefulRampDown: 30s, gracefulStop: 30s)
+
+
+
+  █ THRESHOLDS
+
+    http_req_duration
+    ✓ 'p(95)<200' p(95)=10.79ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS
+
+    checks_total.......................: 1455954 22738.713788/s
+    checks_succeeded...................: 100.00% 1455954 out of 1455954
+    checks_failed......................: 0.00%   0 out of 1455954
+
+    ✓ get by id 200
+    ✓ get all 200
+    ✓ get all has names
+
+    HTTP
+    http_req_duration.......................................................: avg=18.35ms min=0s       med=8.54ms  max=43.94s p(90)=10.13ms p(95)=10.79ms
+      { expected_response:true }............................................: avg=18.35ms min=0s       med=8.54ms  max=43.94s p(90)=10.13ms p(95)=10.79ms
+    http_req_failed.........................................................: 0.00%  0 out of 970636
+    http_reqs...............................................................: 970636 15159.142525/s
+
+    EXECUTION
+    iteration_duration......................................................: avg=36.85ms min=650.29µs med=17.42ms max=43.95s p(90)=20.02ms p(95)=21.24ms
+    iterations..............................................................: 485318 7579.571263/s
+    vus.....................................................................: 6      min=6           max=500
+    vus_max.................................................................: 500    min=500         max=500
+
+    NETWORK
+    data_received...........................................................: 159 MB 2.5 MB/s
+    data_sent...............................................................: 100 MB 1.6 MB/s
+
+
+
+
+running (1m04.0s), 000/500 VUs, 485318 complete and 0 interrupted iterations
+default ✓ [======================================] 000/500 VUs  1m0s
+
+
+------------------------------------------------------------------------------------
+
+Platform threads:
+
+     execution: local
+        script: test_100_30_virt.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 500 max VUs, 1m30s max duration (incl. graceful stop):
+              * default: Up to 500 looping VUs for 1m0s over 4 stages (gracefulRampDown: 30s, gracefulStop: 30s)
+
+
+
+  █ THRESHOLDS
+
+    http_req_duration
+    ✓ 'p(95)<200' p(95)=14.73ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS
+
+    checks_total.......................: 1489398 23264.66918/s
+    checks_succeeded...................: 100.00% 1489398 out of 1489398
+    checks_failed......................: 0.00%   0 out of 1489398
+
+    ✓ get by id 200
+    ✓ get all 200
+    ✓ get all has names
+
+    HTTP
+    http_req_duration.......................................................: avg=17.92ms min=0s      med=8.15ms  max=43.93s p(90)=11.12ms p(95)=14.73ms
+      { expected_response:true }............................................: avg=17.92ms min=0s      med=8.15ms  max=43.93s p(90)=11.12ms p(95)=14.73ms
+    http_req_failed.........................................................: 0.00%  0 out of 992932
+    http_reqs...............................................................: 992932 15509.779454/s
+
+    EXECUTION
+    iteration_duration......................................................: avg=36.02ms min=507.8µs med=16.64ms max=43.94s p(90)=23.23ms p(95)=25.4ms
+    iterations..............................................................: 496466 7754.889727/s
+    vus.....................................................................: 5      min=5           max=500
+    vus_max.................................................................: 500    min=500         max=500
+
+    NETWORK
+    data_received...........................................................: 163 MB 2.5 MB/s
+    data_sent...............................................................: 102 MB 1.6 MB/s
+
+
+
+
+running (1m04.0s), 000/500 VUs, 496466 complete and 0 interrupted iterations
+default ✓ [======================================] 000/500 VUs  1m0s

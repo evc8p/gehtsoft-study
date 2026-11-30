@@ -57,7 +57,7 @@ public class CustomWebServer {
             throw new SocketException("The server socket can not be created. " + e.getStackTrace());
         }
         serverSocket.setSoTimeout(1000);
-        executor.setWaitingWorkersTimeoutMs(10000);
+        executor.setWaitingWorkersTimeoutMs(900_000);
         Thread.ofVirtual().start(() -> {
             while (running) {
                 try {
